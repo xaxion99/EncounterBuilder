@@ -1,0 +1,33 @@
+{
+  "name": "Test 1",
+  "party_level": 3,
+  "party_size": 5,
+  "notes": "",
+  "party_json": null,
+  "entries": [
+    {
+      "monster_id": 1,
+      "group_id": null,
+      "quantity": 1,
+      "initiative": null,
+      "hp": null,
+      "notes": null
+    },
+    {
+      "monster_id": 28,
+      "group_id": null,
+      "quantity": 1,
+      "initiative": null,
+      "hp": null,
+      "notes": null
+    },
+    {
+      "monster_id": 19,
+      "group_id": null,
+      "quantity": 1,
+      "initiative": null,
+      "hp": null,
+      "notes": null
+    }
+  ]
+}
