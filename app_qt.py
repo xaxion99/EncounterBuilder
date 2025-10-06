@@ -1,3 +1,26 @@
+"""
+DnD 5e Encounter Builder (Qt)
+-----------------------------
+This application is a Qt-based tool for building and managing Dungeons & Dragons 5th Edition encounters.
+It allows users to manage monsters, groups, and encounters, and provides features for importing/exporting data.
+
+Modules:
+- PySide6: Provides the Qt framework for the GUI.
+- SQLAlchemy: Used for database interactions.
+- Custom modules: dmg_math, import_csv, db_json, and models for specific functionalities.
+
+Classes:
+- MonsterTableModel: Model for displaying monsters in a table.
+- MonsterEditor: Dialog for editing monster details.
+- MonsterViewerDock: Widget for viewing monster details.
+- EncounterTableModel: Model for displaying encounter entries.
+- StatblockTabPanel: Manages statblock viewers in a tabbed interface.
+- Main: Main application window managing the overall UI and interactions.
+
+Functions:
+- cr_to_float: Converts a challenge rating string to a float.
+- main: Entry point for the application.
+"""
 
 import sys, json, math
 from typing import Optional, List
@@ -18,7 +41,12 @@ from dmg_math import CR_XP, monster_multiplier, party_thresholds, THRESHOLDS, di
 import import_csv as importer
 from db_json import export_db, import_db
 
+
 def cr_to_float(cr: str) -> Optional[float]:
+    """
+    Convert a challenge rating (CR) string to a float.
+    Handles fractions and empty values.
+    """
     if not cr:
         return None
     s = str(cr).strip()
@@ -27,14 +55,19 @@ def cr_to_float(cr: str) -> Optional[float]:
     token = s.split()[0]
     try:
         if "/" in token:
-            a,b = token.split("/")
-            return float(a)/float(b)
+            a, b = token.split("/")
+            return float(a) / float(b)
         return float(token)
     except:
         return None
 
+
 class MonsterTableModel(QAbstractTableModel):
+    """
+    Model for displaying a list of monsters in a table view.
+    """
     HEADERS = ["ID", "Name", "CR", "Type", "Size", "Source", "Env"]
+
     def __init__(self, rows: List[Monster]):
         super().__init__()
         self.rows = rows
@@ -71,38 +104,39 @@ class MonsterTableModel(QAbstractTableModel):
             return self.rows[row]
         return None
 
+
 class MonsterEditor(QDialog):
     """
-    Resizable + scrollable monster editor.
-    - Top: compact fields in two columns (grid)
-    - Bottom: tabs for long text blocks (Traits/Actions/Legendary/etc.)
+    Dialog for editing monster details.
+    Provides a resizable and scrollable interface with fields and tabs for monster attributes.
     """
+
     def __init__(self, session: Session, monster: Optional[Monster] = None, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Monster Editor")
         self.session = session
         self.monster = monster
-        self.setMinimumSize(900, 600)           # scalable
+        self.setMinimumSize(900, 600)  # scalable
         self.setSizeGripEnabled(True)
 
         # Which fields go in the compact 2-column grid vs. long text tabs
         grid_fields = [
-            ("name","Name"), ("cr","CR"), ("type","Type"), ("size","Size"),
-            ("alignment","Alignment"), ("ac","AC"), ("hp","HP"), ("speed","Speed"),
-            ("strength","Strength"), ("dexterity","Dexterity"), ("constitution","Constitution"),
-            ("intelligence","Intelligence"), ("wisdom","Wisdom"), ("charisma","Charisma"),
-            ("saving_throws","Saving Throws"), ("skills","Skills"),
-            ("damage_vulnerabilities","Damage Vulnerabilities"), ("damage_resistances","Damage Resistances"),
-            ("damage_immunities","Damage Immunities"), ("condition_immunities","Condition Immunities"),
-            ("senses","Senses"), ("languages","Languages"),
-            ("environment","Environment"), ("treasure","Treasure"),
-            ("source","Source"), ("page","Page"),
+            ("name", "Name"), ("cr", "CR"), ("type", "Type"), ("size", "Size"),
+            ("alignment", "Alignment"), ("ac", "AC"), ("hp", "HP"), ("speed", "Speed"),
+            ("strength", "Strength"), ("dexterity", "Dexterity"), ("constitution", "Constitution"),
+            ("intelligence", "Intelligence"), ("wisdom", "Wisdom"), ("charisma", "Charisma"),
+            ("saving_throws", "Saving Throws"), ("skills", "Skills"),
+            ("damage_vulnerabilities", "Damage Vulnerabilities"), ("damage_resistances", "Damage Resistances"),
+            ("damage_immunities", "Damage Immunities"), ("condition_immunities", "Condition Immunities"),
+            ("senses", "Senses"), ("languages", "Languages"),
+            ("environment", "Environment"), ("treasure", "Treasure"),
+            ("source", "Source"), ("page", "Page"),
         ]
         long_text_fields = [
-            ("traits","Traits"), ("actions","Actions"), ("bonus_actions","Bonus Actions"),
-            ("reactions","Reactions"), ("legendary_actions","Legendary Actions"),
-            ("mythic_actions","Mythic Actions"), ("lair_actions","Lair Actions"),
-            ("regional_effects","Regional Effects"),
+            ("traits", "Traits"), ("actions", "Actions"), ("bonus_actions", "Bonus Actions"),
+            ("reactions", "Reactions"), ("legendary_actions", "Legendary Actions"),
+            ("mythic_actions", "Mythic Actions"), ("lair_actions", "Lair Actions"),
+            ("regional_effects", "Regional Effects"),
         ]
 
         self.edits: dict[str, QWidget] = {}
@@ -134,7 +168,7 @@ class MonsterEditor(QDialog):
             add_grid_row(row, k1, l1)
             # right (if any)
             if i + 1 < len(grid_fields):
-                k2, l2 = grid_fields[i+1]
+                k2, l2 = grid_fields[i + 1]
                 w = QLineEdit(str(getattr(self.monster, k2) or "")) if self.monster else QLineEdit()
                 self.edits[k2] = w
                 grid.addWidget(QLabel(l2), row, 2)
@@ -174,6 +208,9 @@ class MonsterEditor(QDialog):
         self.resize(1000, 700)
 
     def save(self):
+        """
+        Save the monster details to the database.
+        """
         payload = {}
         for k, w in self.edits.items():
             if isinstance(w, QTextEdit):
@@ -182,7 +219,7 @@ class MonsterEditor(QDialog):
                 payload[k] = w.text().strip() or None
 
         # cast ability scores if possible
-        for abil in ["strength","dexterity","constitution","intelligence","wisdom","charisma"]:
+        for abil in ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"]:
             if payload.get(abil) not in (None, ""):
                 try:
                     payload[abil] = int(payload[abil])
@@ -200,6 +237,9 @@ class MonsterEditor(QDialog):
         self.accept()
 
     def delete_monster(self):
+        """
+        Delete the current monster from the database.
+        """
         if not self.monster:
             return
         ret = QMessageBox.question(self, "Delete?", f"Delete '{self.monster.name}'?")
@@ -210,6 +250,11 @@ class MonsterEditor(QDialog):
 
 
 class MonsterViewerDock(QWidget):
+    """
+    Widget for viewing monster details.
+    Provides options to copy text, export to PDF, and pin the view.
+    """
+
     def __init__(self, monster: Monster, parent=None):
         super().__init__(parent)
         self.monster = monster
@@ -295,6 +340,9 @@ class MonsterViewerDock(QWidget):
         dock.show()
 
     def export_pdf(self):
+        """
+        Export the monster details to a PDF file.
+        """
         from PySide6.QtWidgets import QFileDialog, QMessageBox
         from PySide6.QtGui import QTextDocument
         from PySide6.QtPrintSupport import QPrinter
@@ -311,11 +359,15 @@ class MonsterViewerDock(QWidget):
         QMessageBox.information(self, "PDF", "Monster exported to PDF.")
 
     def render_html(self, m: Monster) -> str:
+        """
+        Render the monster details as HTML for display.
+        """
+
         def esc(x):
             return "" if x is None else (
-                str(x).replace("&","&amp;")
-                      .replace("<","&lt;")
-                      .replace(">","&gt;")
+                str(x).replace("&", "&")
+                .replace("<", "<")
+                .replace(">", ">")
             )
 
         def abil(v): return esc(v) if v not in (None, "", "—") else "—"
@@ -336,8 +388,8 @@ class MonsterViewerDock(QWidget):
         <h1>{esc(m.name)}</h1>
         <div class='subtitle'>{subt}</div>
         <div class='kv'><span class='pill'>CR {esc(m.cr) or "—"}</span>
-            <b>AC</b> {esc(m.ac) or "—"} &nbsp;&nbsp; 
-            <b>HP</b> {esc(m.hp) or "—"} &nbsp;&nbsp; 
+            <b>AC</b> {esc(m.ac) or "—"}    
+            <b>HP</b> {esc(m.hp) or "—"}    
             <b>Speed</b> {esc(m.speed) or "—"}
         </div>
         <table class="abilities">
@@ -363,7 +415,11 @@ class MonsterViewerDock(QWidget):
 
 
 class EncounterTableModel(QAbstractTableModel):
-    HEADERS = ["Qty","Name/Group","CR/—","Type","Source","Init","HP","Notes"]
+    """
+    Model for displaying encounter entries in a table view.
+    """
+    HEADERS = ["Qty", "Name/Group", "CR/—", "Type", "Source", "Init", "HP", "Notes"]
+
     def __init__(self, session: Session, enc: Encounter):
         super().__init__()
         self.session = session
@@ -371,14 +427,20 @@ class EncounterTableModel(QAbstractTableModel):
         self.refresh()
 
     def refresh(self):
+        """
+        Refresh the model data from the database.
+        """
         self.rows = []
         for e in self.enc.entries:
             if e.monster_id:
                 m = self.session.get(Monster, e.monster_id)
-                self.rows.append((e, e.quantity, m.name if m else "(missing)", m.cr if m else "", m.type if m else "", m.source if m else "", e.initiative, e.hp, e.notes or ""))
+                self.rows.append((e, e.quantity, m.name if m else "(missing)", m.cr if m else "", m.type if m else "",
+                                  m.source if m else "", e.initiative, e.hp, e.notes or ""))
             elif e.group_id:
                 g = self.session.get(Group, e.group_id)
-                self.rows.append((e, e.quantity, f"[Group] {g.name if g else '(missing)'}", "—", "—", "", e.initiative, e.hp, e.notes or ""))
+                self.rows.append(
+                    (e, e.quantity, f"[Group] {g.name if g else '(missing)'}", "—", "—", "", e.initiative, e.hp,
+                     e.notes or ""))
 
     def rowCount(self, parent=QModelIndex()) -> int:
         return len(self.rows)
@@ -392,7 +454,8 @@ class EncounterTableModel(QAbstractTableModel):
         e, qty, name, cr, typ, src, initv, hpv, notes = self.rows[index.row()]
         c = index.column()
         if role in (Qt.DisplayRole, Qt.EditRole):
-            return [qty, name, cr, typ, src, initv if initv is not None else "", hpv if hpv is not None else "", notes][c]
+            return [qty, name, cr, typ, src, initv if initv is not None else "", hpv if hpv is not None else "", notes][
+                c]
         return None
 
     def headerData(self, section, orientation, role=Qt.DisplayRole):
@@ -445,10 +508,13 @@ class EncounterTableModel(QAbstractTableModel):
         return None
 
     def calc_stats(self):
+        """
+        Calculate encounter statistics such as total XP, difficulty, and thresholds.
+        """
         if self.enc.party_json and isinstance(self.enc.party_json, dict) and self.enc.party_json.get("levels"):
             levels = [int(v) for v in self.enc.party_json["levels"] if str(v).strip()]
             party_size = len(levels) if levels else (self.enc.party_size or 4)
-            thresholds = {"easy":0,"medium":0,"hard":0,"deadly":0}
+            thresholds = {"easy": 0, "medium": 0, "hard": 0, "deadly": 0}
             for lv in levels:
                 lv = max(1, min(20, int(lv)))
                 th = THRESHOLDS[lv]
@@ -494,7 +560,10 @@ class EncounterTableModel(QAbstractTableModel):
 
 
 class StatblockTabPanel(QWidget):
-    """A real tab widget that hosts statblock viewers reliably."""
+    """
+    A tab widget that hosts statblock viewers reliably.
+    """
+
     def __init__(self, main):
         super().__init__(main)
         self.main = main
@@ -537,7 +606,7 @@ class StatblockTabPanel(QWidget):
         w = self.tabs.widget(idx)
         self.tabs.removeTab(idx)
         # fix indices after removal
-        self._id_to_idx = {mid: (i if i < idx else i-1) for mid, i in self._id_to_idx.items() if mid != monster_id}
+        self._id_to_idx = {mid: (i if i < idx else i - 1) for mid, i in self._id_to_idx.items() if mid != monster_id}
         return w
 
     def _close_tab(self, idx: int):
@@ -575,9 +644,13 @@ class StatblockTabPanel(QWidget):
             w = self.remove_viewer(monster_id)
             if w:
                 self.main._create_dock_from_viewer(monster_id, w)
-                
+
 
 class Main(QMainWindow):
+    """
+    Main application window managing the overall UI and interactions.
+    """
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("DnD 5e Encounter Builder (Qt)")
@@ -585,7 +658,7 @@ class Main(QMainWindow):
         self.session = SessionLocal()
         enc = self.session.execute(select(Encounter).order_by(Encounter.id.desc())).scalars().first()
         self.current_encounter = enc or self.upsert_encounter("New Encounter", 5, 4)
-        
+
         # Monster views
         self.setDockNestingEnabled(True)
         self.setDockOptions(
@@ -606,7 +679,9 @@ class Main(QMainWindow):
         self.type_combo = QComboBox()
         self.source_combo = QComboBox()
         self.env_combo = QComboBox()
-        self.qty_spin = QSpinBox(); self.qty_spin.setRange(1,99); self.qty_spin.setValue(1)
+        self.qty_spin = QSpinBox();
+        self.qty_spin.setRange(1, 99);
+        self.qty_spin.setValue(1)
 
         self.type_combo.addItem("Any")
         for (val,) in self.session.execute(select(Monster.type).distinct()).all():
@@ -618,10 +693,24 @@ class Main(QMainWindow):
         for (val,) in self.session.execute(select(Monster.environment).distinct()).all():
             if val: self.env_combo.addItem(val)
 
-        f1 = QHBoxLayout(); f1.addWidget(QLabel("Search:")); f1.addWidget(self.search_edit)
-        f2 = QHBoxLayout(); f2.addWidget(QLabel("CR Min")); f2.addWidget(self.crmin_edit); f2.addWidget(QLabel("CR Max")); f2.addWidget(self.crmax_edit)
-        f3 = QHBoxLayout(); f3.addWidget(QLabel("Type")); f3.addWidget(self.type_combo); f3.addWidget(QLabel("Source")); f3.addWidget(self.source_combo); f3.addWidget(QLabel("Env")); f3.addWidget(self.env_combo)
-        left_lay.addLayout(f1); left_lay.addLayout(f2); left_lay.addLayout(f3)
+        f1 = QHBoxLayout();
+        f1.addWidget(QLabel("Search:"));
+        f1.addWidget(self.search_edit)
+        f2 = QHBoxLayout();
+        f2.addWidget(QLabel("CR Min"));
+        f2.addWidget(self.crmin_edit);
+        f2.addWidget(QLabel("CR Max"));
+        f2.addWidget(self.crmax_edit)
+        f3 = QHBoxLayout();
+        f3.addWidget(QLabel("Type"));
+        f3.addWidget(self.type_combo);
+        f3.addWidget(QLabel("Source"));
+        f3.addWidget(self.source_combo);
+        f3.addWidget(QLabel("Env"));
+        f3.addWidget(self.env_combo)
+        left_lay.addLayout(f1);
+        left_lay.addLayout(f2);
+        left_lay.addLayout(f3)
 
         self.mon_table = QTableView()
         self.mon_table.setSelectionBehavior(QTableView.SelectRows)
@@ -630,24 +719,32 @@ class Main(QMainWindow):
         left_lay.addWidget(self.mon_table)
 
         btn_row = QHBoxLayout()
-        self.btn_add_selected = QPushButton("Add Selected ➕"); btn_row.addWidget(self.btn_add_selected)
-        btn_row.addWidget(QLabel("Qty")); btn_row.addWidget(self.qty_spin)
-        self.btn_new_mon = QPushButton("New Monster"); btn_row.addWidget(self.btn_new_mon)
-        self.btn_edit_mon = QPushButton("Edit Selected"); btn_row.addWidget(self.btn_edit_mon)
+        self.btn_add_selected = QPushButton("Add Selected ➕");
+        btn_row.addWidget(self.btn_add_selected)
+        btn_row.addWidget(QLabel("Qty"));
+        btn_row.addWidget(self.qty_spin)
+        self.btn_new_mon = QPushButton("New Monster");
+        btn_row.addWidget(self.btn_new_mon)
+        self.btn_edit_mon = QPushButton("Edit Selected");
+        btn_row.addWidget(self.btn_edit_mon)
         left_lay.addLayout(btn_row)
 
         left_lay.addWidget(QLabel("Groups"))
         g_row1 = QHBoxLayout()
-        self.group_combo = QComboBox(); g_row1.addWidget(self.group_combo)
-        self.btn_add_group = QPushButton("Add Group ➕"); g_row1.addWidget(self.btn_add_group)
+        self.group_combo = QComboBox();
+        g_row1.addWidget(self.group_combo)
+        self.btn_add_group = QPushButton("Add Group ➕");
+        g_row1.addWidget(self.btn_add_group)
         left_lay.addLayout(g_row1)
         g_row2 = QHBoxLayout()
-        self.btn_new_group = QPushButton("New Group"); g_row2.addWidget(self.btn_new_group)
-        self.btn_edit_group = QPushButton("Edit Group"); g_row2.addWidget(self.btn_edit_group)
+        self.btn_new_group = QPushButton("New Group");
+        g_row2.addWidget(self.btn_new_group)
+        self.btn_edit_group = QPushButton("Edit Group");
+        g_row2.addWidget(self.btn_edit_group)
         left_lay.addLayout(g_row2)
 
         left_dock = QDockWidget("Monsters & Filters", self)
-        left_dock.setObjectName("dock_monsters_filters") 
+        left_dock.setObjectName("dock_monsters_filters")
         left_dock.setWidget(left_widget)
         self.addDockWidget(Qt.LeftDockWidgetArea, left_dock)
 
@@ -656,12 +753,19 @@ class Main(QMainWindow):
         cLay = QVBoxLayout(center_widget)
         top_row = QHBoxLayout()
         self.enc_name = QLineEdit(self.current_encounter.name or "New Encounter")
-        self.party_level = QSpinBox(); self.party_level.setRange(1,20); self.party_level.setValue(self.current_encounter.party_level or 1)
-        self.party_size = QSpinBox(); self.party_size.setRange(1,9); self.party_size.setValue(self.current_encounter.party_size or 4)
+        self.party_level = QSpinBox();
+        self.party_level.setRange(1, 20);
+        self.party_level.setValue(self.current_encounter.party_level or 1)
+        self.party_size = QSpinBox();
+        self.party_size.setRange(1, 9);
+        self.party_size.setValue(self.current_encounter.party_size or 4)
         self.btn_save_enc = QPushButton("Save/Update Encounter")
-        top_row.addWidget(QLabel("Encounter Name")); top_row.addWidget(self.enc_name)
-        top_row.addWidget(QLabel("Party Level")); top_row.addWidget(self.party_level)
-        top_row.addWidget(QLabel("Party Size")); top_row.addWidget(self.party_size)
+        top_row.addWidget(QLabel("Encounter Name"));
+        top_row.addWidget(self.enc_name)
+        top_row.addWidget(QLabel("Party Level"));
+        top_row.addWidget(self.party_level)
+        top_row.addWidget(QLabel("Party Size"));
+        top_row.addWidget(self.party_size)
         top_row.addWidget(self.btn_save_enc)
         cLay.addLayout(top_row)
 
@@ -680,30 +784,34 @@ class Main(QMainWindow):
 
         self.totals_lbl = QLabel("")
         self.diff_lbl = QLabel("")
-        cLay.addWidget(self.totals_lbl); cLay.addWidget(self.diff_lbl)
+        cLay.addWidget(self.totals_lbl);
+        cLay.addWidget(self.diff_lbl)
 
         cLay.addWidget(QLabel("Notes:"))
         self.notes = QTextEdit(self.current_encounter.notes or "")
         cLay.addWidget(self.notes)
 
         # Party dock
-        party_widget = QWidget(); pLay = QVBoxLayout(party_widget)
+        party_widget = QWidget();
+        pLay = QVBoxLayout(party_widget)
         self.btn_edit_party = QPushButton("Edit Party Levels…")
         self.party_summary = QLabel("")
-        pLay.addWidget(self.btn_edit_party); pLay.addWidget(self.party_summary)
+        pLay.addWidget(self.btn_edit_party);
+        pLay.addWidget(self.party_summary)
         party_dock = QDockWidget("Party", self)
-        party_dock.setObjectName("dock_party")   
+        party_dock.setObjectName("dock_party")
         party_dock.setWidget(party_widget)
         self.addDockWidget(Qt.RightDockWidgetArea, party_dock)
 
         self.setCentralWidget(center_widget)
-        
+
         # Dedicated Tab Panel dock (hidden until needed)
         self.statblock_panel = StatblockTabPanel(self)
         self.statblock_panel_dock = QDockWidget("Statblocks", self)
         self.statblock_panel_dock.setObjectName("dock_statblock_panel")
         self.statblock_panel_dock.setWidget(self.statblock_panel)
-        self.statblock_panel_dock.setAllowedAreas(Qt.RightDockWidgetArea | Qt.LeftDockWidgetArea | Qt.BottomDockWidgetArea)
+        self.statblock_panel_dock.setAllowedAreas(
+            Qt.RightDockWidgetArea | Qt.LeftDockWidgetArea | Qt.BottomDockWidgetArea)
         self.statblock_panel_dock.hide()
         self.addDockWidget(Qt.RightDockWidgetArea, self.statblock_panel_dock)
 
@@ -718,9 +826,10 @@ class Main(QMainWindow):
         act_print_pdf = QAction("Export Encounter PDF...", self, shortcut=QKeySequence("Ctrl+P"))
         act_quit = QAction("Quit", self)
         for a in [act_import_csv, act_export_enc, act_import_enc, act_export_db, act_import_db, act_print_pdf]:
-            fmenu.addAction(a); 
-        fmenu.addSeparator(); fmenu.addAction(act_quit)
-        
+            fmenu.addAction(a);
+        fmenu.addSeparator();
+        fmenu.addAction(act_quit)
+
         viewmenu = self.menuBar().addMenu("&View")
         act_tabify = QAction("Tabify Statblocks", self, shortcut=QKeySequence("Ctrl+T"))
         act_untabify = QAction("Untabify Statblocks", self, shortcut=QKeySequence("Ctrl+Shift+T"))
@@ -735,7 +844,7 @@ class Main(QMainWindow):
         act_tabify.triggered.connect(self.tabify_statblocks)
         act_untabify.triggered.connect(self.untabify_statblocks)
         act_toggle_open_tabs.toggled.connect(self.set_open_statblocks_as_tabs)
-        
+
         act_save_layout = QAction("Save Layout", self, shortcut=QKeySequence("Ctrl+L"))
         act_restore_layout = QAction("Restore Layout", self, shortcut=QKeySequence("Ctrl+Shift+L"))
         act_reset_layout = QAction("Reset Layout", self)  # add a shortcut if you like
@@ -748,7 +857,7 @@ class Main(QMainWindow):
         act_save_layout.triggered.connect(self.save_layout)
         act_restore_layout.triggered.connect(self.restore_layout)
         act_reset_layout.triggered.connect(self.reset_layout)
-        
+
         act_norm = QAction("Normalize Statblock Layout", self)
         act_norm.triggered.connect(self.normalize_statblock_layout)
         viewmenu.addSeparator()
@@ -786,6 +895,9 @@ class Main(QMainWindow):
 
     # Helpers
     def list_monsters(self) -> List[Monster]:
+        """
+        List monsters based on current filters.
+        """
         q = select(Monster).order_by(Monster.name.asc())
         s = self.search_edit.text().strip()
         if s:
@@ -821,6 +933,9 @@ class Main(QMainWindow):
         return mons
 
     def upsert_encounter(self, name: str, party_level: int, party_size: int) -> Encounter:
+        """
+        Create or update an encounter with the given name, party level, and size.
+        """
         q = select(Encounter).filter(Encounter.name == name)
         enc = self.session.execute(q).scalars().first()
         if not enc:
@@ -834,17 +949,26 @@ class Main(QMainWindow):
         return enc
 
     def refresh_monsters(self):
+        """
+        Refresh the monster list based on current filters.
+        """
         mons = self.list_monsters()
         self.mon_model = MonsterTableModel(mons)
         self.mon_table.setModel(self.mon_model)
         self.mon_table.resizeColumnsToContents()
 
     def refresh_groups(self):
+        """
+        Refresh the list of groups.
+        """
         self.group_combo.clear()
         names = [g.name for g in self.session.execute(select(Group).order_by(Group.name)).scalars().all()]
         self.group_combo.addItems(names)
 
     def reload_models(self):
+        """
+        Reload the encounter and monster models.
+        """
         self.enc_model = EncounterTableModel(self.session, self.current_encounter)
         self.enc_table.setModel(self.enc_model)
         self.enc_table.resizeColumnsToContents()
@@ -852,24 +976,34 @@ class Main(QMainWindow):
         self.refresh_monsters()
 
     def update_totals_and_party_summary(self):
+        """
+        Update the encounter totals and party summary labels.
+        """
         total_xp, mult, adjusted, th, diff, total_count = self.enc_model.calc_stats()
-        self.totals_lbl.setText(f"Totals: XP={total_xp}  Adjusted XP={adjusted}  xMult={mult:.2f}  Monsters={total_count}")
-        self.diff_lbl.setText(f"Difficulty: {diff}  |  Easy {th['easy']}  Med {th['medium']}  Hard {th['hard']}  Deadly {th['deadly']}")
+        self.totals_lbl.setText(
+            f"Totals: XP={total_xp}  Adjusted XP={adjusted}  xMult={mult:.2f}  Monsters={total_count}")
+        self.diff_lbl.setText(
+            f"Difficulty: {diff}  |  Easy {th['easy']}  Med {th['medium']}  Hard {th['hard']}  Deadly {th['deadly']}")
         if self.current_encounter.party_json and self.current_encounter.party_json.get("levels"):
             lv = self.current_encounter.party_json["levels"]
             self.party_summary.setText(f"Mixed levels: {lv}")
         else:
-            self.party_summary.setText(f"Uniform party: level {self.current_encounter.party_level}, size {self.current_encounter.party_size}")
-    
+            self.party_summary.setText(
+                f"Uniform party: level {self.current_encounter.party_level}, size {self.current_encounter.party_size}")
+
     # Views
     def iter_statblock_docks(self):
-        # All currently-open monster docks
+        """
+        Iterate over all currently-open monster docks.
+        """
         for d in list(self._open_mon_docks.values()):
             if d and not d.isHidden():
                 yield d
 
     def tabify_statblocks(self):
-        """Move all statblock docks into the Tab Panel as tabs."""
+        """
+        Move all statblock docks into the Tab Panel as tabs.
+        """
         # Show panel
         if self.statblock_panel_dock.isHidden():
             self.statblock_panel_dock.show()
@@ -879,7 +1013,7 @@ class Main(QMainWindow):
             if dock and dock.parent() is not None:
                 w = dock.widget()
                 dock.setWidget(None)
-                dock.close()   # auto removes from registry via destroyed hook if you set one; ensure removal:
+                dock.close()  # auto removes from registry via destroyed hook if you set one; ensure removal:
                 self._open_mon_docks.pop(mid, None)
                 m = self.session.get(Monster, mid)
                 if m:
@@ -890,7 +1024,9 @@ class Main(QMainWindow):
         self.statblock_panel_dock.activateWindow()
 
     def untabify_statblocks(self):
-        """Pop every tab out into its own dock."""
+        """
+        Pop every tab out into its own dock.
+        """
         # Copy list of tabs first (ids) to avoid index thrash
         ids = list(self.statblock_panel._id_to_idx.keys())
         for mid in ids:
@@ -904,12 +1040,18 @@ class Main(QMainWindow):
         self._open_statblocks_as_tabs = False
 
     def set_open_statblocks_as_tabs(self, on: bool):
+        """
+        Set whether new statblocks should open as tabs.
+        """
         self._open_statblocks_as_tabs = bool(on)
         if on and self.statblock_panel_dock.isHidden():
             self.statblock_panel_dock.show()
 
     # Actions
     def add_selected_monsters(self):
+        """
+        Add selected monsters to the current encounter.
+        """
         sel = self.mon_table.selectionModel().selectedRows()
         qty = self.qty_spin.value()
         for mi in sel:
@@ -923,11 +1065,17 @@ class Main(QMainWindow):
         QTimer.singleShot(0, self.restore_layout)
 
     def create_monster_dialog(self):
+        """
+        Open a dialog to create a new monster.
+        """
         dlg = MonsterEditor(self.session, None, self)
         if dlg.exec():
             self.refresh_monsters()
 
     def edit_selected_monster(self):
+        """
+        Open a dialog to edit the selected monster.
+        """
         sel = self.mon_table.selectionModel().selectedRows()
         if not sel:
             QMessageBox.information(self, "Info", "Select a monster first.")
@@ -941,8 +1089,11 @@ class Main(QMainWindow):
             self.refresh_monsters()
             self.reload_models()
             QTimer.singleShot(0, self.restore_layout)
-    
+
     def open_monster_by_id(self, monster_id: int):
+        """
+        Open a monster view by its ID.
+        """
         m = self.session.get(Monster, monster_id)
         if not m:
             return
@@ -963,17 +1114,25 @@ class Main(QMainWindow):
         # MULTI-DOCK MODE: create or focus individual dock
         dock = self._open_mon_docks.get(monster_id)
         if dock and dock.parent() is not None:
-            dock.raise_(); dock.activateWindow(); return
+            dock.raise_();
+            dock.activateWindow();
+            return
 
         viewer = self._make_viewer_widget(m)
         self._create_dock_from_viewer(monster_id, viewer)
-    
+
     def open_monster_view(self, index):
+        """
+        Open a monster view for the selected monster.
+        """
         m = self.mon_model.monster_at(index.row())
         if m:
             self.open_monster_by_id(m.id)
-    
+
     def open_encounter_entry_view(self, index):
+        """
+        Open a view for the selected encounter entry.
+        """
         ee = self.enc_model.entry_at(index.row())
         if not ee:
             return
@@ -995,13 +1154,20 @@ class Main(QMainWindow):
                     seen.add(mid)
 
     def save_encounter(self):
-        self.current_encounter = self.upsert_encounter(self.enc_name.text() or "New Encounter", self.party_level.value(), self.party_size.value())
+        """
+        Save the current encounter to the database.
+        """
+        self.current_encounter = self.upsert_encounter(self.enc_name.text() or "New Encounter",
+                                                       self.party_level.value(), self.party_size.value())
         self.current_encounter.notes = self.notes.toPlainText()
         self.session.commit()
         self.reload_models()
         QTimer.singleShot(0, self.restore_layout)
 
     def remove_selected_entry(self):
+        """
+        Remove the selected entry from the encounter.
+        """
         sel = self.enc_table.selectionModel().selectedRows()
         if not sel:
             return
@@ -1015,6 +1181,9 @@ class Main(QMainWindow):
         QTimer.singleShot(0, self.restore_layout)
 
     def add_selected_group(self):
+        """
+        Add the selected group to the current encounter.
+        """
         gname = self.group_combo.currentText().strip()
         if not gname:
             return
@@ -1028,6 +1197,9 @@ class Main(QMainWindow):
             QTimer.singleShot(0, self.restore_layout)
 
     def create_group(self):
+        """
+        Create a new group.
+        """
         name, ok = QInputDialog.getText(self, "New Group", "Group name:")
         if ok and name.strip():
             g = Group(name=name.strip())
@@ -1037,6 +1209,9 @@ class Main(QMainWindow):
             QTimer.singleShot(0, self.restore_layout)
 
     def edit_group_dialog(self):
+        """
+        Edit the selected group by adding a selected monster to it.
+        """
         gname = self.group_combo.currentText().strip()
         if not gname:
             QMessageBox.information(self, "Info", "No groups to edit.")
@@ -1046,7 +1221,8 @@ class Main(QMainWindow):
             return
         sel = self.mon_table.selectionModel().selectedRows()
         if not sel:
-            QMessageBox.information(self, "Info", "Select a monster on the left first, then click Edit Group to add it.")
+            QMessageBox.information(self, "Info",
+                                    "Select a monster on the left first, then click Edit Group to add it.")
             return
         msel = self.mon_model.monster_at(sel[0].row())
         if not msel:
@@ -1057,6 +1233,9 @@ class Main(QMainWindow):
         QMessageBox.information(self, "Group Updated", f"Added {qty}x {msel.name} to {g.name}.")
 
     def import_csv_dialog(self):
+        """
+        Import monsters from a CSV file.
+        """
         path, _ = QFileDialog.getOpenFileName(self, "Select Bestiary CSV", "", "CSV Files (*.csv)")
         if not path:
             return
@@ -1068,6 +1247,9 @@ class Main(QMainWindow):
             QMessageBox.critical(self, "Import failed", str(e))
 
     def export_encounter_json(self):
+        """
+        Export the current encounter to a JSON file.
+        """
         path, _ = QFileDialog.getSaveFileName(self, "Save encounter JSON", "", "JSON (*.json)")
         if not path: return
         data = {
@@ -1092,11 +1274,15 @@ class Main(QMainWindow):
         QMessageBox.information(self, "Export", "Encounter exported.")
 
     def import_encounter_json(self):
+        """
+        Import an encounter from a JSON file.
+        """
         path, _ = QFileDialog.getOpenFileName(self, "Open encounter JSON", "", "JSON (*.json)")
         if not path: return
         with open(path, "r", encoding="utf-8") as f:
             ed = json.load(f)
-        self.current_encounter = self.upsert_encounter(ed.get("name","Imported Encounter"), ed.get("party_level",1), ed.get("party_size",4))
+        self.current_encounter = self.upsert_encounter(ed.get("name", "Imported Encounter"), ed.get("party_level", 1),
+                                                       ed.get("party_size", 4))
         self.current_encounter.notes = ed.get("notes")
         self.current_encounter.party_json = ed.get("party_json")
         for ee in list(self.current_encounter.entries):
@@ -1107,7 +1293,7 @@ class Main(QMainWindow):
                 encounter_id=self.current_encounter.id,
                 monster_id=ent.get("monster_id"),
                 group_id=ent.get("group_id"),
-                quantity=ent.get("quantity",1),
+                quantity=ent.get("quantity", 1),
                 initiative=ent.get("initiative"),
                 hp=ent.get("hp"),
                 notes=ent.get("notes"),
@@ -1118,12 +1304,18 @@ class Main(QMainWindow):
         QMessageBox.information(self, "Import", "Encounter imported.")
 
     def export_db_json(self):
+        """
+        Export the entire database to a JSON file.
+        """
         path, _ = QFileDialog.getSaveFileName(self, "Save FULL DB JSON", "", "JSON (*.json)")
         if not path: return
         export_db(path)
         QMessageBox.information(self, "Export", "DB exported.")
 
     def import_db_json(self):
+        """
+        Import a database from a JSON file.
+        """
         path, _ = QFileDialog.getOpenFileName(self, "Open FULL DB JSON", "", "JSON (*.json)")
         if not path: return
         import_db(path, merge=True)
@@ -1134,10 +1326,14 @@ class Main(QMainWindow):
         QMessageBox.information(self, "Import", "DB imported.")
 
     def edit_party_levels(self):
+        """
+        Edit the party levels for the current encounter.
+        """
         existing = []
         if self.current_encounter.party_json and self.current_encounter.party_json.get("levels"):
             existing = self.current_encounter.party_json["levels"]
-        text, ok = QInputDialog.getText(self, "Party Levels", "Comma-separated levels (e.g., 3,3,4,5):", text=",".join(str(x) for x in existing))
+        text, ok = QInputDialog.getText(self, "Party Levels", "Comma-separated levels (e.g., 3,3,4,5):",
+                                        text=",".join(str(x) for x in existing))
         if ok:
             levels = []
             for tok in text.split(","):
@@ -1158,6 +1354,9 @@ class Main(QMainWindow):
             QTimer.singleShot(0, self.restore_layout)
 
     def export_pdf(self):
+        """
+        Export the current encounter to a PDF file.
+        """
         path, _ = QFileDialog.getSaveFileName(self, "Export Encounter PDF", "", "PDF (*.pdf)")
         if not path: return
         total_xp, mult, adjusted, th, diff, total_count = self.enc_model.calc_stats()
@@ -1173,8 +1372,8 @@ class Main(QMainWindow):
             elif e.group_id:
                 g = self.session.get(Group, e.group_id)
                 label = f"[Group] {g.name if g else '(missing)'}"
-                cr, typ, src = "—","—",""
-            rows_html += f"<tr><td>{e.quantity}</td><td>{label}</td><td>{cr}</td><td>{typ}</td><td>{src}</td><td>{e.initiative or ''}</td><td>{e.hp or ''}</td><td>{(e.notes or '').replace('<','&lt;').replace('>','&gt;')}</td></tr>"
+                cr, typ, src = "—", "—", ""
+            rows_html += f"<tr><td>{e.quantity}</td><td>{label}</td><td>{cr}</td><td>{typ}</td><td>{src}</td><td>{e.initiative or ''}</td><td>{e.hp or ''}</td><td>{(e.notes or '').replace('<', '<').replace('>', '>')}</td></tr>"
         party_desc = ""
         if self.current_encounter.party_json and self.current_encounter.party_json.get("levels"):
             party_desc = f"Mixed levels: {self.current_encounter.party_json['levels']}"
@@ -1184,14 +1383,14 @@ class Main(QMainWindow):
         <h2>{self.current_encounter.name}</h2>
         <p>{party_desc}</p>
         <p><b>Totals</b>: XP={total_xp} | Adjusted XP={adjusted} (x{mult:.2f}) | Monsters={total_count} | Difficulty={diff}</p>
-        <p><b>Thresholds</b>: Easy {th['easy']} &nbsp; Medium {th['medium']} &nbsp; Hard {th['hard']} &nbsp; Deadly {th['deadly']}</p>
+        <p><b>Thresholds</b>: Easy {th['easy']}   Medium {th['medium']}   Hard {th['hard']}   Deadly {th['deadly']}</p>
         <h3>Entries</h3>
         <table border="1" cellspacing="0" cellpadding="4">
         <tr><th>Qty</th><th>Name/Group</th><th>CR/—</th><th>Type</th><th>Source</th><th>Init</th><th>HP</th><th>Notes</th></tr>
         {rows_html}
         </table>
         <h3>Notes</h3>
-        <pre>{(self.current_encounter.notes or '').replace('<','&lt;').replace('>','&gt;')}</pre>
+        <pre>{(self.current_encounter.notes or '').replace('<', '<').replace('>', '>')}</pre>
         """
         doc = QTextDocument()
         doc.setHtml(html)
@@ -1200,13 +1399,18 @@ class Main(QMainWindow):
         printer.setOutputFileName(path)
         doc.print_(printer)
         QMessageBox.information(self, "PDF", "Encounter exported to PDF.")
-    
+
     # ---- Layout persistence (window + docks/tabs) ----
     def _settings(self) -> QSettings:
-        # Scoped to this app; OS-native store (Registry on Windows, plist on macOS, ini in ~/.config on Linux)
+        """
+        Get the QSettings object for storing application settings.
+        """
         return QSettings()
 
     def restore_layout(self):
+        """
+        Restore the window and dock layout from settings.
+        """
         s = QSettings()
         geom = s.value("main/geometry", QByteArray(), type=QByteArray)
         state = s.value("main/windowState", QByteArray(), type=QByteArray)
@@ -1216,37 +1420,50 @@ class Main(QMainWindow):
             self.restoreState(state, version=1)
 
     def save_layout(self):
+        """
+        Save the current window and dock layout to settings.
+        """
         s = QSettings()
         s.setValue("main/geometry", self.saveGeometry())
         s.setValue("main/windowState", self.saveState(1))
 
     def reset_layout(self):
-        # Clear stored layout and fall back to current in-memory layout defaults
+        """
+        Reset the window and dock layout to default.
+        """
         s = self._settings()
         s.remove("main")  # remove the 'main/*' subtree
-        # Reset the *current* window state to a clean layout too:
-        self.restoreState(QByteArray())   # drop all dock placements/tabs
+        self.restoreState(QByteArray())  # drop all dock placements/tabs
         self.resize(1400, 900)
 
     def closeEvent(self, event):
-        # Auto-save on close
+        """
+        Handle the close event to save layout.
+        """
         try:
             self.save_layout()
         finally:
             super().closeEvent(event)
-    
+
     # ---- Dock stability helpers ----
     def _dock_settings(self):
-        # Central place for layout guards
+        """
+        Central place for layout guards.
+        """
         if not hasattr(self, "_layout_guard"):
             self._layout_guard = False
         return self._layout_guard
 
     def _set_dock_guard(self, on: bool):
+        """
+        Set the dock layout guard.
+        """
         self._layout_guard = bool(on)
 
     def _normalize_dock(self, dock: QDockWidget):
-        """Ensure a dock is in a sane state before layout ops."""
+        """
+        Ensure a dock is in a sane state before layout operations.
+        """
         if dock.isFloating():
             dock.setFloating(False)
         # Never keep AlwaysOnTop when docked
@@ -1254,19 +1471,25 @@ class Main(QMainWindow):
         if flags & Qt.WindowStaysOnTopHint:
             dock.setWindowFlags(flags & ~Qt.WindowStaysOnTopHint)
             dock.show()
-    
+
     def _make_viewer_widget(self, monster):
-        # Reuse your existing MonsterViewerDock widget class
+        """
+        Create a viewer widget for a monster.
+        """
         return MonsterViewerDock(monster, self)
-    
+
     def _create_dock_from_viewer(self, monster_id: int, viewer_widget: QWidget):
+        """
+        Create a dock from a viewer widget.
+        """
         m = self.session.get(Monster, monster_id)
         if not m:
             return
         dock = QDockWidget(m.name or "Monster", self)
         dock.setObjectName(f"monster_dock_{monster_id}")
         dock.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea | Qt.BottomDockWidgetArea)
-        dock.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetFloatable)
+        dock.setFeatures(
+            QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetFloatable)
         dock.setWidget(viewer_widget)
         self.addDockWidget(Qt.RightDockWidgetArea, dock)
         self._open_mon_docks[monster_id] = dock
@@ -1274,7 +1497,9 @@ class Main(QMainWindow):
         dock.show()
 
     def _create_or_get_statblock_dock(self, monster: Monster) -> QDockWidget:
-        """Create once, reuse afterwards. Avoids duplicate addDockWidget/tabify loops."""
+        """
+        Create once, reuse afterwards. Avoids duplicate addDockWidget/tabify loops.
+        """
         d = self._open_mon_docks.get(monster.id)
         if d and d.parent() is not None:
             return d
@@ -1283,7 +1508,8 @@ class Main(QMainWindow):
         dock = QDockWidget(monster.name or "Monster", self)
         dock.setObjectName(f"monster_dock_{monster.id}")
         dock.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea | Qt.BottomDockWidgetArea)
-        dock.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetFloatable)
+        dock.setFeatures(
+            QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetFloatable)
         dock.setWidget(viewer)
 
         # Keep registry tidy
@@ -1298,15 +1524,19 @@ class Main(QMainWindow):
         return dock
 
     def _safe_tabify(self, base: QDockWidget, other: QDockWidget):
-        """Tabify with guard + normalization to avoid bad states."""
+        """
+        Tabify with guard + normalization to avoid bad states.
+        """
         if base is other:
             return
         self._normalize_dock(base)
         self._normalize_dock(other)
         self.tabifyDockWidget(base, other)
-    
+
     def _normalize_for_tabify(self, docks, target_area=None):
-        """Force all docks to be docked in the same area, strip on-top flags."""
+        """
+        Force all docks to be docked in the same area, strip on-top flags.
+        """
         if not docks:
             return None
 
@@ -1338,13 +1568,18 @@ class Main(QMainWindow):
         return base
 
     def _ensure_not_already_tabified(self, base, d):
-        """Only tabify if 'd' isn't already in the same tab bar as 'base'."""
+        """
+        Only tabify if 'd' isn't already in the same tab bar as 'base'.
+        """
         if base is d:
             return False
         siblings = set(self.tabifiedDockWidgets(base))
         return d not in siblings
-    
+
     def normalize_statblock_layout(self):
+        """
+        Normalize the layout of statblock docks.
+        """
         docks = [d for d in self.iter_statblock_docks()]
         if not docks:
             return
@@ -1365,16 +1600,20 @@ class Main(QMainWindow):
 
 
 def main():
+    """
+    Entry point for the application.
+    """
     app = QApplication(sys.argv)
-    
+
     # These names define where QSettings is stored on each OS
     QCoreApplication.setOrganizationName("EncounterBuilder")
     QCoreApplication.setApplicationName("EncounterBuilderQt")
-    
+
     win = Main()
     win.resize(1400, 900)
     win.show()
     sys.exit(app.exec())
+
 
 if __name__ == "__main__":
     main()
